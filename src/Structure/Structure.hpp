@@ -27,19 +27,22 @@ struct Edge {
     }  
 };
 
-struct Net {
-    std::string name;
-    int id;
-    std::vector<Pin> pins;  // size == 2
-    std::vector<Edge> edges;    // routing path edges
-};
-
 // path
 struct Point {
     int x;
     int y;
     Point(int x_val = 0, int y_val = 0) : x(x_val), y(y_val) {}
+};      
+
+struct Net {
+    std::string name;
+    int id;
+    std::vector<Pin> pins;  // size == 2
+    std::vector<Point> path;
+    std::vector<Edge*> edges;    // routing path edges
 };
+
+
 
 // Graph for routing
 struct Graph {

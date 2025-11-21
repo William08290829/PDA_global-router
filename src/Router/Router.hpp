@@ -4,17 +4,22 @@
 #include <vector>
 #include <iostream>
 #include <cfloat>
-#include <set>
-#include <cmath>  
+#include <queue>
+#include <unordered_set>
+#include <cstdint>
+#include <cmath>
+#include <algorithm>
+#include <random>  
 
 class Router {
 public:
-    Router(Graph& g);
+    Router(Graph& g, uint32_t seed = 124);
     void run(Graph& graph);
     int getTotalOverflow(const Graph& graph);
 
 private:
     Graph& graph_;
+    std::mt19937 rng_;
     struct cell {
         int x;
         int y;
@@ -26,20 +31,35 @@ private:
         cell(int x_val, int y_val)
             : x(x_val), y(y_val), gCost(FLT_MAX), hCost(FLT_MAX), cost(FLT_MAX), parent(nullptr) {};
     };
+    struct simpleCell {
+        int x;
+        int y;
+        double cost;
+        simpleCell* parent; // Pointer to parent cell for path reconstruction
+        simpleCell(int x_val, int y_val)
+            : x(x_val), y(y_val), cost(FLT_MAX), parent(nullptr) {};
+    };
 
-    struct CellCostCompare {
-        bool operator()(const cell* a, const cell* b) const {
-            if (a->cost == b->cost) {
-                if (a->x == b->x) return a->y < b->y;
-                return a->x < b->x;
-            }
-            return a->cost < b->cost;
+    struct PairCompare {
+        bool operator()(const std::pair<double, cell*>& a,
+                        const std::pair<double, cell*>& b) const {
+            return a.first > b.first; // 讓 priority_queue 變成 min-heap
+        }
+    };
+    struct SimplePairCompare {
+        bool operator()(const std::pair<double, simpleCell*>& a,
+                        const std::pair<double, simpleCell*>& b) const {
+            return a.first > b.first; // 讓 priority_queue 變成 min-heap
         }
     };
 
-    std::vector<std::vector<cell*>> cellGraph;
-
     Edge* getEdge(int x1, int y1, int x2, int y2);
-    void aStarScearch(Net& net);
-    void tracePath(Net& net);
+    void aStarScearch(Net& net, std::vector<std::vector<cell*>>& cellGraph);
+    void tracePath(Net& net, std::vector<std::vector<cell*>>& cellGraph);
+    void tracePath(Net& net, std::vector<std::vector<simpleCell*>>& cellGraph);
+    void clearCellGraph(std::vector<std::vector<cell*>>& cellGraph);
+    void clearCellGraph(std::vector<std::vector<simpleCell*>>& cellGraph);
+    void MainStage();
+    void RefinementStage();
+    void nonoverflowSearch(Net& net, std::vector<std::vector<simpleCell*>>& cellGraph);
 };

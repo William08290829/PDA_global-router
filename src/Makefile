@@ -25,7 +25,7 @@ LIBS     :=
 # Output / Sources
 # =========================
 EXEC     := ../bin/hw4
-SRCS     := main.cpp  Parser/Parser.cpp Router/Router.cpp 
+SRCS     := main.cpp  Parser/Parser.cpp Router/Router.cpp OutputWriter/OutputWriter.cpp
 OBJS     := $(SRCS:.cpp=.o)
 DEPS     := $(OBJS:.o=.d)
 

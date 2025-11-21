@@ -3,6 +3,7 @@
 #include "Parser/Parser.hpp"
 #include "Router/Router.hpp"
 #include "Timer/Timer.hpp"
+#include "OutputWriter/OutputWriter.hpp"
 #include <iostream>
 #include <random>
 using namespace std;
@@ -52,9 +53,22 @@ int main(int argc, char *argv[]) {
     router.run(graph);
     timer.stopTimer("Routing");
 
-
+    // Output
+    timer.startTimer("Output Writing");
+    OutputWriter(argParser.outputFile, graph);
+    timer.stopTimer("Output Writing");
 
     timer.stopTotalTimer();
     timer.printAllTimers();
+    // // print one path
+    // if (!graph.nets.empty() && !graph.nets[0].path.empty()) {
+    //     std::cout << "First net path: ";
+    //     for (const auto& point : graph.nets[0].path) {
+    //         std::cout << "(" << point.x << ", " << point.y << ") ";
+    //     }
+    //     std::cout << "\n";
+    // } else {
+    //     std::cout << "First net path: N/A\n";
+    // }
     return 0;
 } 
