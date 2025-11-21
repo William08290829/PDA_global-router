@@ -54,12 +54,12 @@ private:
     };
 
     Edge* getEdge(int x1, int y1, int x2, int y2);
-    void aStarScearch(Net& net, std::vector<std::vector<cell*>>& cellGraph);
+    void aStarScearch(Net& net, std::vector<std::vector<cell*>>& cellGraph, int iteration = 0);
     void tracePath(Net& net, std::vector<std::vector<cell*>>& cellGraph);
     void tracePath(Net& net, std::vector<std::vector<simpleCell*>>& cellGraph);
     void clearCellGraph(std::vector<std::vector<cell*>>& cellGraph);
     void clearCellGraph(std::vector<std::vector<simpleCell*>>& cellGraph);
-    void MainStage();
+    void MainStage(int iteration = 0);
     void RefinementStage();
     void nonoverflowSearch(Net& net, std::vector<std::vector<simpleCell*>>& cellGraph);
 };

@@ -59,9 +59,9 @@ Edge* Router::getEdge(int x1, int y1, int x2, int y2) {
     return nullptr; // Invalid edge
 }
 
-double calCost(Edge* edge, double gCost, double hCost) {
+double calCost(Edge* edge, double gCost, double hCost, int iteration) {
     double his = edge->historyCost;
-    if (edge->overflow()) {
+    if (edge->demand + 1 > edge->capacity) {
         his++;
     }
     double penalty = std::pow(static_cast<double>(edge->demand + 1) / edge->capacity, 5);
@@ -137,7 +137,7 @@ void Router::tracePath(Net& net, std::vector<std::vector<simpleCell*>>& cellGrap
     }
 }
 
-void Router::aStarScearch(Net& net, std::vector<std::vector<cell*>>& cellGraph) {
+void Router::aStarScearch(Net& net, std::vector<std::vector<cell*>>& cellGraph, int iteration) {
     //  A* routing algorithm implementation
     Pin& src = net.pins[0];
     Pin& dest = net.pins[1];
@@ -187,7 +187,7 @@ void Router::aStarScearch(Net& net, std::vector<std::vector<cell*>>& cellGraph) 
                 Edge* edge = getEdge(x, y, newX, newY);
                 double gNew = currentCell->gCost + 1.0; // Assuming uniform cost
                 double hNew = mDist(newX, newY, dest.x, dest.y);
-                double costNew = calCost(edge, gNew, hNew);
+                double costNew = calCost(edge, gNew, hNew, iteration);
                 cell* neighborCell = cellGraph[newY][newX];
 
                 if (neighborCell == nullptr) {
@@ -209,7 +209,7 @@ void Router::aStarScearch(Net& net, std::vector<std::vector<cell*>>& cellGraph) 
     return;
 }
 
-void Router::MainStage() {
+void Router::MainStage(int iteration) {
     // Find all overflowed edges
     std::vector<Edge*> overflowEdges;
     overflowEdges.reserve(graph_.width * graph_.height * 2);
@@ -258,7 +258,7 @@ void Router::MainStage() {
 
         // Reroute the net
         std::vector<std::vector<cell*>> cellGraph(graph_.height, std::vector<cell*>(graph_.width, nullptr));
-        aStarScearch(net, cellGraph);
+        aStarScearch(net, cellGraph, iteration);
         tracePath(net, cellGraph);
         clearCellGraph(cellGraph);
     }
@@ -390,7 +390,7 @@ void Router::run(Graph& graph) {
     // This is a placeholder for the actual routing logic
     std::cout << "[Router] Initial Routing started." << std::endl;
     for (auto& net : graph.nets) {
-        std::cout << "Routing net: " << net.name << " with ID: " << net.id << std::endl;
+        // std::cout << "Routing net: " << net.name << " with ID: " << net.id << std::endl;
         std::vector<std::vector<cell*>> cellGraph(graph_.height, std::vector<cell*>(graph_.width, nullptr));
         aStarScearch(net, cellGraph);
         tracePath(net, cellGraph);
@@ -405,7 +405,7 @@ void Router::run(Graph& graph) {
     int iteration = 0, maxIterations = 150;
     while (totalOverflow > 0 && iteration < maxIterations) {
         std::cout << "[Router] Main Stage iteration " << iteration + 1 << "." << std::endl;
-        MainStage();
+        MainStage(iteration);
         totalOverflow = getTotalOverflow(graph);
         std::cout << "[Router] Total Overflow after iteration " << iteration + 1 << ": " << totalOverflow << "\n";
         iteration++;

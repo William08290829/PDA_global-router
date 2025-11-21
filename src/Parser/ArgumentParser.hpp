@@ -36,8 +36,8 @@ public:
 
     // 印出用法
     static void printUsage(const char* prog_name) {
-        std::cerr << "Usage: " << prog_name << " <input file> <output file> <number of partitions>\n"
+        std::cerr << "Usage: " << prog_name << " <input txt file> <output out file> \n"
                   << "Example:\n"
-                  << "    " << prog_name << " ../testcase/public1.txt ../output/public1.2way.out 2\n";
+                  << "    " << prog_name << " ../testcase/public1.txt ../output/public1.out\n";
     }
 };
