@@ -60,6 +60,7 @@ Edge* Router::getEdge(int x1, int y1, int x2, int y2) {
 }
 
 double calCost(Edge* edge, double gCost, double hCost, int iteration) {
+    (void)iteration; // currently unused
     double his = edge->historyCost;
     if (edge->demand + 1 > edge->capacity) {
         his++;
@@ -155,7 +156,7 @@ void Router::aStarScearch(Net& net, std::vector<std::vector<cell*>>& cellGraph, 
     std::priority_queue<std::pair<double, cell*>, std::vector<std::pair<double, cell*>>, PairCompare> pqueue;
     pqueue.push(std::make_pair(0.0, startCell));
 
-    bool foundDest = false;
+    // bool foundDest = false;
     while(!pqueue.empty()) {
         double topCost = pqueue.top().first;
         cell* currentCell = pqueue.top().second;
@@ -170,7 +171,10 @@ void Router::aStarScearch(Net& net, std::vector<std::vector<cell*>>& cellGraph, 
         visited[y][x] = true;
 
         // Check if destination is reached
-        if (x == dest.x && y == dest.y) { foundDest = true; break; }
+        if (x == dest.x && y == dest.y) { 
+            // foundDest = true; 
+            break; 
+        }
 
         // Explore neighbors (up, down, left, right)
         std::vector<std::pair<int, int>> directions = {{0,1}, {1,0}, {0,-1}, {-1,0}};
@@ -280,7 +284,7 @@ void Router::nonoverflowSearch(Net& net, std::vector<std::vector<simpleCell*>>& 
     std::priority_queue<std::pair<double, simpleCell*>, std::vector<std::pair<double, simpleCell*>>, SimplePairCompare> pqueue;
     pqueue.push(std::make_pair(0.0, startCell));
 
-    bool foundDest = false;
+    // bool foundDest = false;
     while(!pqueue.empty()) {
         double topCost = pqueue.top().first;
         simpleCell* currentCell = pqueue.top().second;
@@ -295,7 +299,10 @@ void Router::nonoverflowSearch(Net& net, std::vector<std::vector<simpleCell*>>& 
         visited[y][x] = true;
 
         // Check if destination is reached
-        if (x == dest.x && y == dest.y) { foundDest = true; break; }
+        if (x == dest.x && y == dest.y) { 
+            // foundDest = true; 
+            break; 
+        }
 
         // Explore neighbors (up, down, left, right)
         std::vector<std::pair<int, int>> directions = {{0,1}, {1,0}, {0,-1}, {-1,0}};
@@ -389,7 +396,15 @@ void Router::run(Graph& graph) {
     // Routing algorithm implementation goes here
     // This is a placeholder for the actual routing logic
     std::cout << "[Router] Initial Routing started." << std::endl;
-    for (auto& net : graph.nets) {
+
+    std::vector<int> netOrder(graph.nets.size()); // 以HPWL排序net的ID
+    std::iota(netOrder.begin(), netOrder.end(), 0);
+    // std::sort(netOrder.begin(), netOrder.end(), [&](int a, int b) {
+    //     return graph.nets[a].hpwl > graph.nets[b].hpwl; // Sort by HPWL descending
+    // });
+
+    for (auto& netId : netOrder) {
+        Net& net = graph.nets[netId];
         // std::cout << "Routing net: " << net.name << " with ID: " << net.id << std::endl;
         std::vector<std::vector<cell*>> cellGraph(graph_.height, std::vector<cell*>(graph_.width, nullptr));
         aStarScearch(net, cellGraph);

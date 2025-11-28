@@ -37,6 +37,7 @@ struct Point {
 struct Net {
     std::string name;
     int id;
+    int hpwl;
     std::vector<Pin> pins;  // size == 2
     std::vector<Point> path;
     std::vector<Edge*> edges;    // routing path edges

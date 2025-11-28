@@ -9,7 +9,8 @@
 #include <cstdint>
 #include <cmath>
 #include <algorithm>
-#include <random>  
+#include <random>
+#include <numeric>
 
 class Router {
 public:

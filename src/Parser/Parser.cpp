@@ -1,8 +1,5 @@
 #include "Parser.hpp"
-#include <fstream>
-#include <sstream>
-#include <unordered_map>
-#include <iostream>
+
 
 // 去掉字串前後空白
 static std::string trim(const std::string &s) {
@@ -20,6 +17,17 @@ static bool nextMeaningfulLine(std::istream &is, std::string &line) {
         return true;
     }
     return false;
+}
+static int calHPWL(const Net& net) {
+    int minX = INT_MAX, minY = INT_MAX;
+    int maxX = INT_MIN, maxY = INT_MIN;
+    for (const auto& pin : net.pins) {
+        if (pin.x < minX) minX = pin.x;
+        if (pin.x > maxX) maxX = pin.x;
+        if (pin.y < minY) minY = pin.y;
+        if (pin.y > maxY) maxY = pin.y;
+    }
+    return (maxX - minX) + (maxY - minY);
 }
 
 bool Parser::parse(const std::string& inputFile, Graph& graph) {
@@ -148,6 +156,7 @@ bool Parser::parse(const std::string& inputFile, Graph& graph) {
             pss >> pin.name >> pin.x >> pin.y;
             net.pins.push_back(pin);
         }
+        net.hpwl = calHPWL(net);
         graph.nets.push_back(net);
     }
 
