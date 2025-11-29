@@ -65,4 +65,6 @@ void OutputWriter(const std::string& outPath, const Graph& graph) {
         fout << "Net " << net.name << "\n";
         writeSegments(fout, net);
     }
+
+    std::cout << "[OutputWriter] Total Wirelength: " << totalWL << "\n";
 }

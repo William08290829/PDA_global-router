@@ -16,7 +16,7 @@ grading on 114000000:
            public4 |          0 |    2275306 |     273.60 | success
         ```
 
-        Wirelength 7345
-        Wirelength 306044
-        Wirelength 1030290
-        Wirelength 2559870
+        Wirelength 7139
+        Wirelength 304776
+        Wirelength 1029488
+        Wirelength 2284246

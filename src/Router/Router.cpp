@@ -59,13 +59,20 @@ Edge* Router::getEdge(int x1, int y1, int x2, int y2) {
     return nullptr; // Invalid edge
 }
 
-double calCost(Edge* edge, double gCost, double hCost, int iteration) {
-    (void)iteration; // currently unused
+double Router::calCost(Edge* edge, double gCost, double hCost, int iteration) {
+    iteration = iteration + 1;
+    // int k2 = 1.5;
     double his = edge->historyCost;
     if (edge->demand + 1 > edge->capacity) {
         his++;
     }
-    double penalty = std::pow(static_cast<double>(edge->demand + 1) / edge->capacity, 5);
+    if (his < 1.0) his = 1.0;
+    // double amplify = (iteration * k2) / (iteration * k2 - (his - 1));
+    double amplify = 1.0;
+    int k1 = 3;
+    if (graph_.width * graph_.height > 200 * 200) { amplify = 2.0; k1 = 2; }
+
+    double penalty = std::pow(static_cast<double>(edge->demand + 1) / edge->capacity * amplify, k1);
     return gCost + hCost + penalty * his;
 }
 double calSimpleCost(Edge* edge) {
@@ -188,11 +195,12 @@ void Router::aStarScearch(Net& net, std::vector<std::vector<cell*>>& cellGraph, 
             }
 
             if (!visited[newY][newX]) {
+                cell* neighborCell = cellGraph[newY][newX];
                 Edge* edge = getEdge(x, y, newX, newY);
+                
                 double gNew = currentCell->gCost + 1.0; // Assuming uniform cost
                 double hNew = mDist(newX, newY, dest.x, dest.y);
                 double costNew = calCost(edge, gNew, hNew, iteration);
-                cell* neighborCell = cellGraph[newY][newX];
 
                 if (neighborCell == nullptr) {
                     neighborCell = new cell(newX, newY);

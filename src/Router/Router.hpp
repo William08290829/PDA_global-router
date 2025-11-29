@@ -55,6 +55,7 @@ private:
     };
 
     Edge* getEdge(int x1, int y1, int x2, int y2);
+    double calCost(Edge* edge, double gCost, double hCost, int iteration);
     void aStarScearch(Net& net, std::vector<std::vector<cell*>>& cellGraph, int iteration = 0);
     void tracePath(Net& net, std::vector<std::vector<cell*>>& cellGraph);
     void tracePath(Net& net, std::vector<std::vector<simpleCell*>>& cellGraph);
