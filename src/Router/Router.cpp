@@ -1,22 +1,41 @@
 #include "Router.hpp"
 
-Router::Router(Graph& g, uint32_t seed) : graph_(g), rng_(seed){}
-
-void Router::clearCellGraph(std::vector<std::vector<cell*>>& cellGraph) {
-    for (auto& row : cellGraph) {
-        for (cell* c : row) {
-            delete c;
-        }
-    }
-    cellGraph.clear();
+namespace {
+const double INF = std::numeric_limits<double>::infinity();
+// 鄰居方向：上、右、下、左（與原本 directions 的順序相同）
+const int DX[4] = {0, 1, 0, -1};
+const int DY[4] = {1, 0, -1, 0};
 }
-void Router::clearCellGraph(std::vector<std::vector<simpleCell*>>& cellGraph) {
-    for (auto& row : cellGraph) {
-        for (simpleCell* c : row) {
-            delete c;
-        }
+
+Router::Router(Graph& g, uint32_t seed) : graph_(g), rng_(seed) {
+    size_t n = static_cast<size_t>(g.width) * g.height;
+    gCost_.assign(n, INF);
+    cost_.assign(n, INF);
+    parent_.assign(n, -1);
+    touched_.assign(n, 0);
+    closed_.assign(n, 0);
+    heap_.reserve(n);
+}
+
+// 開始新的一次搜尋：stamp 加一，舊資料自動視為無效
+void Router::newSearch() {
+    if (stamp_ == INT_MAX) {   // 幾乎不可能發生，但溢位時重置
+        std::fill(touched_.begin(), touched_.end(), 0);
+        std::fill(closed_.begin(), closed_.end(), 0);
+        stamp_ = 0;
     }
-    cellGraph.clear();
+    ++stamp_;
+    heap_.clear();
+}
+
+// 本次搜尋第一次碰到某格時，把它初始化成「尚未到達」
+void Router::touch(int i) {
+    if (touched_[i] != stamp_) {
+        touched_[i] = stamp_;
+        gCost_[i] = INF;
+        cost_[i] = INF;
+        parent_[i] = -1;
+    }
 }
 
 double mDist(int x1, int y1, int x2, int y2) {
@@ -59,7 +78,7 @@ Edge* Router::getEdge(int x1, int y1, int x2, int y2) {
     return nullptr; // Invalid edge
 }
 
-double Router::calCost(Edge* edge, double gCost, double hCost, int iteration) {
+double Router::calEdgeCost(Edge* edge, int iteration) {
     iteration = iteration + 1;
     // int k2 = 1.5;
     double his = edge->historyCost;
@@ -72,8 +91,11 @@ double Router::calCost(Edge* edge, double gCost, double hCost, int iteration) {
     int k1 = 3;
     if (graph_.width * graph_.height > 200 * 200) { amplify = 2.0; k1 = 2; }
 
-    double penalty = std::pow(static_cast<double>(edge->demand + 1) / edge->capacity * amplify, k1);
-    return gCost + hCost + penalty * his;
+    // capacity 為 0 時以 1 代入，避免除以 0 得到 inf 讓這條邊變成「不能走」。
+    // 這種邊仍會因 demand+1 > capacity 而被 his 加重懲罰，只有別無選擇時才會被使用。
+    int cap = std::max(edge->capacity, 1);
+    double penalty = std::pow(static_cast<double>(edge->demand + 1) / cap * amplify, k1);
+    return 1.0 + penalty * his;
 }
 double calSimpleCost(Edge* edge) {
     if (edge->demand + 1 > edge->capacity) {
@@ -82,143 +104,157 @@ double calSimpleCost(Edge* edge) {
     return 0.0;
 }
 
-void Router::tracePath(Net& net, std::vector<std::vector<cell*>>& cellGraph) {
-    // int sx = net.pins[0].x;
-    // int sy = net.pins[0].y;
-    int dx = net.pins[1].x;
-    int dy = net.pins[1].y;
-
-    cell* current = cellGraph[dy][dx];
+// 從終點沿 parent 往回追，建立 net.path / net.edges 並更新 edge demand
+void Router::tracePath(Net& net) {
     net.edges.clear();
     net.path.clear();
 
-    std::vector<cell*> stack;
-    stack.reserve(graph_.width + graph_.height);
-    while (current != nullptr) {
-        stack.push_back(current);
-        current = current->parent;
+    int d = idx(net.pins[1].x, net.pins[1].y);
+    // 本次搜尋沒有到達終點（或起點即終點）：沒有路徑
+    if (touched_[d] != stamp_ || parent_[d] == -1) return;
+
+    pathBuf_.clear();
+    for (int c = d; c != -1; c = parent_[c]) {
+        pathBuf_.push_back(c);
     }
 
-    cell* prev = nullptr;
-    for (int i = (int)stack.size() - 1; i >= 0; i--) {
-        cell* cur = stack[i];
-        net.path.emplace_back(cur->x, cur->y);
-        
-        if (prev != nullptr) {
-            Edge* edge = getEdge(prev->x, prev->y, cur->x, cur->y);
+    const int W = graph_.width;
+    int prevX = -1, prevY = -1;
+    for (int i = (int)pathBuf_.size() - 1; i >= 0; i--) {
+        int x = pathBuf_[i] % W;
+        int y = pathBuf_[i] / W;
+        net.path.emplace_back(x, y);
+
+        if (prevX != -1) {
+            Edge* edge = getEdge(prevX, prevY, x, y);
             edge->demand += 1;
             edge->netIds.push_back(net.id);
             net.edges.push_back(edge);
         }
-        prev = cur;
-    }
-}
-void Router::tracePath(Net& net, std::vector<std::vector<simpleCell*>>& cellGraph) {
-    // int sx = net.pins[0].x;
-    // int sy = net.pins[0].y;
-    int dx = net.pins[1].x;
-    int dy = net.pins[1].y;
-
-    simpleCell* current = cellGraph[dy][dx];
-    net.edges.clear();
-    net.path.clear();
-
-    std::vector<simpleCell*> stack;
-    stack.reserve(graph_.width + graph_.height);
-    while (current != nullptr) {
-        stack.push_back(current);
-        current = current->parent;
-    }
-
-    simpleCell* prev = nullptr;
-    for (int i = (int)stack.size() - 1; i >= 0; i--) {
-        simpleCell* cur = stack[i];
-        net.path.emplace_back(cur->x, cur->y);
-        
-        if (prev != nullptr) {
-            Edge* edge = getEdge(prev->x, prev->y, cur->x, cur->y);
-            edge->demand += 1;
-            edge->netIds.push_back(net.id);
-            net.edges.push_back(edge);
-        }
-        prev = cur;
+        prevX = x;
+        prevY = y;
     }
 }
 
-void Router::aStarScearch(Net& net, std::vector<std::vector<cell*>>& cellGraph, int iteration) {
+void Router::aStarScearch(Net& net, int iteration) {
     //  A* routing algorithm implementation
-    Pin& src = net.pins[0];
-    Pin& dest = net.pins[1];
+    newSearch();   // 一定要在 early return 之前，tracePath 才不會讀到上一個 net 的資料
+    const Pin& src = net.pins[0];
+    const Pin& dest = net.pins[1];
     if (src.x == dest.x && src.y == dest.y) return;
 
-    std::vector<std::vector<bool>> visited(graph_.height, std::vector<bool>(graph_.width, false));
+    const int W = graph_.width;
+    const int H = graph_.height;
+    PairCompare cmp;
 
-    cell* startCell = new cell(src.x, src.y);
-    startCell->gCost = 0.0;
-    startCell->hCost = 0.0;
-    startCell->cost = 0.0;
-    cellGraph[src.y][src.x] = startCell;
+    int s = idx(src.x, src.y);
+    touch(s);
+    gCost_[s] = 0.0;
+    cost_[s] = 0.0;
+    heap_.emplace_back(0.0, s);
 
-    // Open list for A* (min-heap based on cost)
-    std::priority_queue<std::pair<double, cell*>, std::vector<std::pair<double, cell*>>, PairCompare> pqueue;
-    pqueue.push(std::make_pair(0.0, startCell));
+    while (!heap_.empty()) {
+        std::pop_heap(heap_.begin(), heap_.end(), cmp);
+        double topCost = heap_.back().first;
+        int cur = heap_.back().second;
+        heap_.pop_back();
 
-    // bool foundDest = false;
-    while(!pqueue.empty()) {
-        double topCost = pqueue.top().first;
-        cell* currentCell = pqueue.top().second;
-        pqueue.pop();
-
-        if (currentCell->cost != topCost) {
+        if (cost_[cur] != topCost) {
             continue; // Skip if this cell has been updated with a lower cost
         }
 
-        int x = currentCell->x;
-        int y = currentCell->y;
-        visited[y][x] = true;
+        int x = cur % W;
+        int y = cur / W;
+        closed_[cur] = stamp_;
 
         // Check if destination is reached
-        if (x == dest.x && y == dest.y) { 
-            // foundDest = true; 
-            break; 
-        }
+        if (x == dest.x && y == dest.y) break;
 
-        // Explore neighbors (up, down, left, right)
-        std::vector<std::pair<int, int>> directions = {{0,1}, {1,0}, {0,-1}, {-1,0}};
-        for (auto& dir : directions) {
-            int newX = x + dir.first;
-            int newY = y + dir.second;
+        // Explore neighbors (up, right, down, left)
+        for (int d = 0; d < 4; d++) {
+            int newX = x + DX[d];
+            int newY = y + DY[d];
+            if (newX < 0 || newX >= W || newY < 0 || newY >= H) continue;
 
-            // Check bounds
-            if (newX < 0 || newX >= graph_.width || newY < 0 || newY >= graph_.height) {
-                continue;
-            }
+            int nb = idx(newX, newY);
+            if (closed_[nb] == stamp_) continue;
 
-            if (!visited[newY][newX]) {
-                cell* neighborCell = cellGraph[newY][newX];
-                Edge* edge = getEdge(x, y, newX, newY);
-                
-                double gNew = currentCell->gCost + 1.0; // Assuming uniform cost
-                double hNew = mDist(newX, newY, dest.x, dest.y);
-                double costNew = calCost(edge, gNew, hNew, iteration);
+            Edge* edge = getEdge(x, y, newX, newY);
+            double gNew = gCost_[cur] + calEdgeCost(edge, iteration);
+            double costNew = gNew + mDist(newX, newY, dest.x, dest.y);
 
-                if (neighborCell == nullptr) {
-                    neighborCell = new cell(newX, newY);
-                    cellGraph[newY][newX] = neighborCell;
-                }
-
-                if (costNew < neighborCell->cost) {
-                    neighborCell->gCost = gNew;
-                    neighborCell->hCost = hNew;
-                    neighborCell->cost = costNew;
-                    neighborCell->parent = currentCell;
-
-                    pqueue.push(std::make_pair(costNew, neighborCell));
-                }
+            touch(nb);
+            if (costNew < cost_[nb]) {
+                gCost_[nb] = gNew;
+                cost_[nb] = costNew;
+                parent_[nb] = cur;
+                heap_.emplace_back(costNew, nb);
+                std::push_heap(heap_.begin(), heap_.end(), cmp);
             }
         }
     }
-    return;
+}
+
+// Similar to aStarScearch but only consider non-overflow edges
+void Router::nonoverflowSearch(Net& net) {
+    newSearch();
+    const Pin& src = net.pins[0];
+    const Pin& dest = net.pins[1];
+    if (src.x == dest.x && src.y == dest.y) return;
+
+    const int W = graph_.width;
+    const int H = graph_.height;
+    PairCompare cmp;
+
+    int s = idx(src.x, src.y);
+    touch(s);
+    cost_[s] = 0.0;
+    heap_.emplace_back(0.0, s);
+
+    while (!heap_.empty()) {
+        std::pop_heap(heap_.begin(), heap_.end(), cmp);
+        double topCost = heap_.back().first;
+        int cur = heap_.back().second;
+        heap_.pop_back();
+
+        if (cost_[cur] != topCost) continue;
+
+        int x = cur % W;
+        int y = cur / W;
+        closed_[cur] = stamp_;
+
+        if (x == dest.x && y == dest.y) break;
+
+        for (int d = 0; d < 4; d++) {
+            int newX = x + DX[d];
+            int newY = y + DY[d];
+            if (newX < 0 || newX >= W || newY < 0 || newY >= H) continue;
+
+            int nb = idx(newX, newY);
+            if (closed_[nb] == stamp_) continue;
+
+            Edge* edge = getEdge(x, y, newX, newY);
+            double costNew = cost_[cur] + calSimpleCost(edge);
+
+            touch(nb);
+            if (costNew < cost_[nb]) {
+                cost_[nb] = costNew;
+                parent_[nb] = cur;
+                heap_.emplace_back(costNew, nb);
+                std::push_heap(heap_.begin(), heap_.end(), cmp);
+            }
+        }
+    }
+}
+
+// 移除 net 目前路徑佔用的 demand
+void Router::ripUp(Net& net) {
+    for (auto& e : net.edges) {
+        e->demand -= 1;
+        e->netIds.erase(std::remove(e->netIds.begin(), e->netIds.end(), net.id), e->netIds.end());
+    }
+    net.edges.clear();
+    net.path.clear();
 }
 
 void Router::MainStage(int iteration) {
@@ -230,7 +266,7 @@ void Router::MainStage(int iteration) {
             Edge& edge = graph_.h_edges[y][x];
             if (edge.overflow()) {
                 edge.historyCost += 1.0;
-                overflowEdges.push_back(&edge); 
+                overflowEdges.push_back(&edge);
             }
         }
     }
@@ -259,90 +295,10 @@ void Router::MainStage(int iteration) {
     std::shuffle(reroutedNets.begin(), reroutedNets.end(), rng_);
     for (auto& netId : reroutedNets) {
         Net& net = graph_.nets[netId];
-
-        // Remove current path's demand
-        for (auto& e : net.edges) {
-            e->demand -= 1;
-            e->netIds.erase(std::remove(e->netIds.begin(), e->netIds.end(), net.id), e->netIds.end());
-        }
-        net.edges.clear();
-        net.path.clear();
-
-        // Reroute the net
-        std::vector<std::vector<cell*>> cellGraph(graph_.height, std::vector<cell*>(graph_.width, nullptr));
-        aStarScearch(net, cellGraph, iteration);
-        tracePath(net, cellGraph);
-        clearCellGraph(cellGraph);
+        ripUp(net);
+        aStarScearch(net, iteration);
+        tracePath(net);
     }
-}
-
-void Router::nonoverflowSearch(Net& net, std::vector<std::vector<simpleCell*>>& cellGraph) {
-    // Similar to aStarScearch but only consider non-overflow edges
-    Pin& src = net.pins[0];
-    Pin& dest = net.pins[1];
-    if (src.x == dest.x && src.y == dest.y) return;
-
-    std::vector<std::vector<bool>> visited(graph_.height, std::vector<bool>(graph_.width, false));
-
-    simpleCell* startCell = new simpleCell(src.x, src.y);
-    startCell->cost = 0.0;
-    cellGraph[src.y][src.x] = startCell;
-
-    // Open list for A* (min-heap based on cost)
-    std::priority_queue<std::pair<double, simpleCell*>, std::vector<std::pair<double, simpleCell*>>, SimplePairCompare> pqueue;
-    pqueue.push(std::make_pair(0.0, startCell));
-
-    // bool foundDest = false;
-    while(!pqueue.empty()) {
-        double topCost = pqueue.top().first;
-        simpleCell* currentCell = pqueue.top().second;
-        pqueue.pop();
-
-        if (currentCell->cost != topCost) {
-            continue; // Skip if this cell has been updated with a lower cost
-        }
-
-        int x = currentCell->x;
-        int y = currentCell->y;
-        visited[y][x] = true;
-
-        // Check if destination is reached
-        if (x == dest.x && y == dest.y) { 
-            // foundDest = true; 
-            break; 
-        }
-
-        // Explore neighbors (up, down, left, right)
-        std::vector<std::pair<int, int>> directions = {{0,1}, {1,0}, {0,-1}, {-1,0}};
-        for (auto& dir : directions) {
-            int newX = x + dir.first;
-            int newY = y + dir.second;
-
-            // Check bounds
-            if (newX < 0 || newX >= graph_.width || newY < 0 || newY >= graph_.height) {
-                continue;
-            }
-
-            if (!visited[newY][newX]) {
-                Edge* edge = getEdge(x, y, newX, newY);
-                double costNew = currentCell->cost + calSimpleCost(edge);
-                simpleCell* neighborCell = cellGraph[newY][newX];
-
-                if (neighborCell == nullptr) {
-                    neighborCell = new simpleCell(newX, newY);
-                    cellGraph[newY][newX] = neighborCell;
-                }
-
-                if (costNew < neighborCell->cost) {
-                    neighborCell->cost = costNew;
-                    neighborCell->parent = currentCell;
-
-                    pqueue.push(std::make_pair(costNew, neighborCell));
-                }
-            }
-        }
-    }
-    return;
 }
 
 void Router::RefinementStage() {
@@ -354,7 +310,7 @@ void Router::RefinementStage() {
             Edge& edge = graph_.h_edges[y][x];
             if (edge.overflow()) {
                 edge.historyCost += 1.0;
-                overflowEdges.push_back(&edge); 
+                overflowEdges.push_back(&edge);
             }
         }
     }
@@ -383,26 +339,13 @@ void Router::RefinementStage() {
     std::shuffle(reroutedNets.begin(), reroutedNets.end(), rng_);
     for (auto& netId : reroutedNets) {
         Net& net = graph_.nets[netId];
-
-        // Remove current path's demand
-        for (auto& e : net.edges) {
-            e->demand -= 1;
-            e->netIds.erase(std::remove(e->netIds.begin(), e->netIds.end(), net.id), e->netIds.end());
-        }
-        net.edges.clear();
-        net.path.clear();
-
-        // Reroute the net
-        std::vector<std::vector<simpleCell*>> cellGraph(graph_.height, std::vector<simpleCell*>(graph_.width, nullptr));
-        nonoverflowSearch(net, cellGraph);
-        tracePath(net, cellGraph);
-        clearCellGraph(cellGraph);
+        ripUp(net);
+        nonoverflowSearch(net);
+        tracePath(net);
     }
 }
 
 void Router::run(Graph& graph) {
-    // Routing algorithm implementation goes here
-    // This is a placeholder for the actual routing logic
     std::cout << "[Router] Initial Routing started." << std::endl;
 
     std::vector<int> netOrder(graph.nets.size()); // 以HPWL排序net的ID
@@ -413,11 +356,8 @@ void Router::run(Graph& graph) {
 
     for (auto& netId : netOrder) {
         Net& net = graph.nets[netId];
-        // std::cout << "Routing net: " << net.name << " with ID: " << net.id << std::endl;
-        std::vector<std::vector<cell*>> cellGraph(graph_.height, std::vector<cell*>(graph_.width, nullptr));
-        aStarScearch(net, cellGraph);
-        tracePath(net, cellGraph);
-        clearCellGraph(cellGraph);
+        aStarScearch(net);
+        tracePath(net);
     }
     std::cout << "[Router] Initial Routing completed." << std::endl;
     int totalOverflow = getTotalOverflow(graph);
@@ -448,5 +388,5 @@ void Router::run(Graph& graph) {
         }
         std::cout << "[Router] Refinement Stage completed."<< std::endl;
     }
-    
+
 }

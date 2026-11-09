@@ -3,10 +3,11 @@
 #include "../Timer/Timer.hpp"
 #include <vector>
 #include <iostream>
-#include <cfloat>
+#include <limits>
 #include <queue>
 #include <unordered_set>
 #include <cstdint>
+#include <climits>
 #include <cmath>
 #include <algorithm>
 #include <random>
@@ -21,47 +22,40 @@ public:
 private:
     Graph& graph_;
     std::mt19937 rng_;
-    struct cell {
-        int x;
-        int y;
-        double gCost; // Cost from start to this cell
-        double hCost; // Heuristic cost to destination
-        double cost;
-        cell* parent; // Pointer to parent cell for path reconstruction
 
-        cell(int x_val, int y_val)
-            : x(x_val), y(y_val), gCost(FLT_MAX), hCost(FLT_MAX), cost(FLT_MAX), parent(nullptr) {};
-    };
-    struct simpleCell {
-        int x;
-        int y;
-        double cost;
-        simpleCell* parent; // Pointer to parent cell for path reconstruction
-        simpleCell(int x_val, int y_val)
-            : x(x_val), y(y_val), cost(FLT_MAX), parent(nullptr) {};
-    };
+    // ---- 所有 net 共用的搜尋緩衝區（大小 = width * height，以 y * width + x 為索引）----
+    // 取代以前每個 net 都重新配置的 cellGraph / visited 與逐格 new/delete。
+    // 用 stamp（搜尋編號）判斷資料是否屬於本次搜尋，不必每次清空整個陣列。
+    std::vector<double> gCost_;    // 起點 -> 該格的實際成本
+    std::vector<double> cost_;     // A*: g + h；Refinement: 累計成本
+    std::vector<int>    parent_;   // 來源格的索引，-1 表示沒有
+    std::vector<int>    touched_;  // touched_[i] == stamp_ 表示本次搜尋碰過這格
+    std::vector<int>    closed_;   // closed_[i] == stamp_ 表示本次搜尋已展開（原本的 visited）
+    int stamp_ = 0;
+
+    // open list 的底層儲存，重複使用以免每個 net 重新配置
+    std::vector<std::pair<double, int>> heap_;
+    // tracePath 用的暫存
+    std::vector<int> pathBuf_;
 
     struct PairCompare {
-        bool operator()(const std::pair<double, cell*>& a,
-                        const std::pair<double, cell*>& b) const {
-            return a.first > b.first; // 讓 priority_queue 變成 min-heap
-        }
-    };
-    struct SimplePairCompare {
-        bool operator()(const std::pair<double, simpleCell*>& a,
-                        const std::pair<double, simpleCell*>& b) const {
-            return a.first > b.first; // 讓 priority_queue 變成 min-heap
+        // 只比較 cost，與原本 priority_queue 的比較方式完全相同（保證輸出一致）
+        bool operator()(const std::pair<double, int>& a,
+                        const std::pair<double, int>& b) const {
+            return a.first > b.first; // min-heap
         }
     };
 
+    int  idx(int x, int y) const { return y * graph_.width + x; }
+    void newSearch();
+    void touch(int i);
+
     Edge* getEdge(int x1, int y1, int x2, int y2);
-    double calCost(Edge* edge, double gCost, double hCost, int iteration);
-    void aStarScearch(Net& net, std::vector<std::vector<cell*>>& cellGraph, int iteration = 0);
-    void tracePath(Net& net, std::vector<std::vector<cell*>>& cellGraph);
-    void tracePath(Net& net, std::vector<std::vector<simpleCell*>>& cellGraph);
-    void clearCellGraph(std::vector<std::vector<cell*>>& cellGraph);
-    void clearCellGraph(std::vector<std::vector<simpleCell*>>& cellGraph);
+    double calEdgeCost(Edge* edge, int iteration);
+    void aStarScearch(Net& net, int iteration = 0);
+    void nonoverflowSearch(Net& net);
+    void tracePath(Net& net);
+    void ripUp(Net& net);
     void MainStage(int iteration = 0);
     void RefinementStage();
-    void nonoverflowSearch(Net& net, std::vector<std::vector<simpleCell*>>& cellGraph);
 };
