@@ -1,0 +1,8 @@
+# Build artifacts (object files and make dependency files)
+*.o
+*.d
+
+# Sanitizer / debugger leftovers
+core
+core.*
+*.dSYM/
